@@ -1,4 +1,3 @@
-
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -43,6 +42,193 @@ with st.sidebar:
     st.divider()
     st.caption("AI Destekli Yazılım Risk Analiz Sistemi")
     st.caption("Versiyon 1.0.0")
+
+
+def risk_sonuclarini_goster(riskler, genel_skor=None):
+    if not riskler:
+        st.info("Bu analizde risk kaydı bulunmuyor.")
+        return
+
+    if genel_skor is None:
+        genel_skor = genel_risk_skoru(riskler)
+
+    yuksek = sum(
+        r["risk_seviyesi"] == "Yüksek"
+        for r in riskler
+    )
+
+    orta = sum(
+        r["risk_seviyesi"] == "Orta"
+        for r in riskler
+    )
+
+    dusuk = sum(
+        r["risk_seviyesi"] == "Düşük"
+        for r in riskler
+    )
+
+    c1, c2, c3, c4, c5 = st.columns(5)
+
+    c1.metric("Genel Risk Skoru", f"{genel_skor}/100")
+    c2.metric("Toplam Risk", len(riskler))
+    c3.metric("Yüksek Risk", yuksek)
+    c4.metric("Orta Risk", orta)
+    c5.metric("Düşük Risk", dusuk)
+
+    st.divider()
+
+    df = pd.DataFrame(riskler)
+
+    grafik1, grafik2 = st.columns(2)
+
+    renkler = {
+        "Yüksek": "#EF4444",
+        "Orta": "#F59E0B",
+        "Düşük": "#22C55E"
+    }
+
+    with grafik1:
+
+        st.subheader("Risk Puanları")
+
+        fig = px.bar(
+            df,
+            x="risk_puani",
+            y="risk_adi",
+            color="risk_seviyesi",
+            orientation="h",
+            color_discrete_map=renkler,
+            labels={
+                "risk_puani": "Risk Puanı",
+                "risk_adi": "Risk",
+                "risk_seviyesi": "Seviye"
+            }
+        )
+
+        fig.update_yaxes(autorange="reversed")
+        fig.update_xaxes(range=[0, 25])
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+    with grafik2:
+
+        st.subheader("Risk Seviyesi Dağılımı")
+
+        fig2 = px.pie(
+            df,
+            names="risk_seviyesi",
+            color="risk_seviyesi",
+            color_discrete_map=renkler,
+            hole=0.45
+        )
+
+        st.plotly_chart(
+            fig2,
+            use_container_width=True
+        )
+
+
+    st.divider()
+    st.subheader("5×5 Risk Matrisi")
+
+    st.write(
+        "Risklerin gerçekleşme olasılığı ve "
+        "etkisine göre dağılımı."
+    )
+
+    matris = risk_matrisi_olustur(riskler)
+
+    st.plotly_chart(
+        matris,
+        use_container_width=True
+    )
+
+    st.markdown(
+        "🟢 **Düşük Risk (1–7)**　"
+        "🟠 **Orta Risk (8–14)**　"
+        "🔴 **Yüksek Risk (15–25)**"
+    )
+
+    st.caption(
+        "Risk puanı = Olasılık × Etki. "
+        "Risk isimlerini görmek için farenizi "
+        "matris hücrelerinin üzerine getirin."
+    )
+
+    st.divider()
+    st.subheader("Risk Listesi")
+
+    tablo = df[[
+        "risk_adi",
+        "kategori",
+        "olasilik",
+        "etki",
+        "risk_puani",
+        "risk_seviyesi"
+    ]].rename(columns={
+        "risk_adi": "Risk Adı",
+        "kategori": "Kategori",
+        "olasilik": "Olasılık",
+        "etki": "Etki",
+        "risk_puani": "Risk Puanı",
+        "risk_seviyesi": "Risk Seviyesi"
+    })
+
+    st.dataframe(
+        tablo,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.divider()
+    st.subheader("Detaylı Riskler ve Çözüm Önerileri")
+
+    for risk in riskler:
+
+        simge = {
+            "Yüksek": "🔴",
+            "Orta": "🟠",
+            "Düşük": "🟢"
+        }[risk["risk_seviyesi"]]
+
+        with st.expander(
+            f"{simge} {risk['risk_adi']} "
+            f"— {risk['risk_puani']}/25"
+        ):
+
+            st.write(
+                "**Kategori:**", risk["kategori"]
+            )
+
+            st.write(
+                "**Açıklama:**", risk["aciklama"]
+            )
+
+            st.write(
+                "**Olasılık:**", risk["olasilik"]
+            )
+
+            st.write(
+                "**Etki:**", risk["etki"]
+            )
+
+            st.write(
+                "**Puanlama gerekçesi:**",
+                risk["gerekce"]
+            )
+
+            st.success(
+                "Çözüm önerisi: "
+                + risk["cozum_onerisi"]
+            )
+
+    st.caption(
+        "Risk değerlendirmeleri yapay zekâ "
+        "tahminlerine dayanmaktadır."
+    )
 
 
 # Ana sayfa
@@ -203,16 +389,13 @@ elif sayfa == "Yeni Proje Analizi":
                         proje_bilgileri
                     )
 
-                st.session_state["riskler"] = riskler
-                st.session_state["proje_bilgileri"] = (
-                    proje_bilgileri
-                )
-                
                 analiz_id = analiz_kaydet(
                     proje_bilgileri,
                     riskler
                 )
 
+                st.session_state["riskler"] = riskler
+                st.session_state["proje_bilgileri"] = proje_bilgileri
                 st.session_state["analiz_id"] = analiz_id
 
                 st.success(
@@ -233,186 +416,7 @@ elif sayfa == "Yeni Proje Analizi":
             st.session_state["proje_bilgileri"]["proje_adi"]
         )
 
-        genel_skor = genel_risk_skoru(riskler)
-
-        yuksek = sum(
-            r["risk_seviyesi"] == "Yüksek"
-            for r in riskler
-        )
-
-        orta = sum(
-            r["risk_seviyesi"] == "Orta"
-            for r in riskler
-        )
-
-        dusuk = sum(
-            r["risk_seviyesi"] == "Düşük"
-            for r in riskler
-        )
-
-        c1, c2, c3, c4, c5 = st.columns(5)
-
-        c1.metric("Genel Risk Skoru", f"{genel_skor}/100")
-        c2.metric("Toplam Risk", len(riskler))
-        c3.metric("Yüksek Risk", yuksek)
-        c4.metric("Orta Risk", orta)
-        c5.metric("Düşük Risk", dusuk)
-
-        st.divider()
-
-        df = pd.DataFrame(riskler)
-
-        grafik1, grafik2 = st.columns(2)
-
-        renkler = {
-            "Yüksek": "#EF4444",
-            "Orta": "#F59E0B",
-            "Düşük": "#22C55E"
-        }
-
-        with grafik1:
-
-            st.subheader("Risk Puanları")
-
-            fig = px.bar(
-                df,
-                x="risk_puani",
-                y="risk_adi",
-                color="risk_seviyesi",
-                orientation="h",
-                color_discrete_map=renkler,
-                labels={
-                    "risk_puani": "Risk Puanı",
-                    "risk_adi": "Risk",
-                    "risk_seviyesi": "Seviye"
-                }
-            )
-
-            fig.update_yaxes(autorange="reversed")
-            fig.update_xaxes(range=[0, 25])
-
-            st.plotly_chart(
-                fig,
-                use_container_width=True
-            )
-
-        with grafik2:
-
-            st.subheader("Risk Seviyesi Dağılımı")
-
-            fig2 = px.pie(
-                df,
-                names="risk_seviyesi",
-                color="risk_seviyesi",
-                color_discrete_map=renkler,
-                hole=0.45
-            )
-
-            st.plotly_chart(
-                fig2,
-                use_container_width=True
-            )
-
-
-        st.divider()
-        st.subheader("5×5 Risk Matrisi")
-
-        st.write(
-            "Risklerin gerçekleşme olasılığı ve "
-            "etkisine göre dağılımı."
-        )
-
-        matris = risk_matrisi_olustur(riskler)
-
-        st.plotly_chart(
-            matris,
-            use_container_width=True
-        )
-
-        st.markdown(
-            "🟢 **Düşük Risk (1–7)**　"
-            "🟠 **Orta Risk (8–14)**　"
-            "🔴 **Yüksek Risk (15–25)**"
-        )
-
-        st.caption(
-            "Risk puanı = Olasılık × Etki. "
-            "Risk isimlerini görmek için farenizi "
-            "matris hücrelerinin üzerine getirin."
-        )
-
-        st.divider()
-        st.subheader("Risk Listesi")
-
-        tablo = df[[
-            "risk_adi",
-            "kategori",
-            "olasilik",
-            "etki",
-            "risk_puani",
-            "risk_seviyesi"
-        ]].rename(columns={
-            "risk_adi": "Risk Adı",
-            "kategori": "Kategori",
-            "olasilik": "Olasılık",
-            "etki": "Etki",
-            "risk_puani": "Risk Puanı",
-            "risk_seviyesi": "Risk Seviyesi"
-        })
-
-        st.dataframe(
-            tablo,
-            use_container_width=True,
-            hide_index=True
-        )
-
-        st.divider()
-        st.subheader("Detaylı Riskler ve Çözüm Önerileri")
-
-        for risk in riskler:
-
-            simge = {
-                "Yüksek": "🔴",
-                "Orta": "🟠",
-                "Düşük": "🟢"
-            }[risk["risk_seviyesi"]]
-
-            with st.expander(
-                f"{simge} {risk['risk_adi']} "
-                f"— {risk['risk_puani']}/25"
-            ):
-
-                st.write(
-                    "**Kategori:**", risk["kategori"]
-                )
-
-                st.write(
-                    "**Açıklama:**", risk["aciklama"]
-                )
-
-                st.write(
-                    "**Olasılık:**", risk["olasilik"]
-                )
-
-                st.write(
-                    "**Etki:**", risk["etki"]
-                )
-
-                st.write(
-                    "**Puanlama gerekçesi:**",
-                    risk["gerekce"]
-                )
-
-                st.success(
-                    "Çözüm önerisi: "
-                    + risk["cozum_onerisi"]
-                )
-
-        st.caption(
-            "Risk değerlendirmeleri yapay zekâ "
-            "tahminlerine dayanmaktadır."
-        )
-
+        risk_sonuclarini_goster(riskler)
 
 
 # Geçmiş analizler
@@ -517,6 +521,10 @@ elif sayfa == "Geçmiş Analizler":
 
                     analiz_sil(sil_id)
 
+                    if st.session_state.get("analiz_id") == sil_id:
+                        for anahtar in ("analiz_id", "riskler", "proje_bilgileri"):
+                            st.session_state.pop(anahtar, None)
+
                     if st.session_state.get(
                         "secili_analiz"
                     ) == sil_id:
@@ -555,65 +563,22 @@ elif sayfa == "Geçmiş Analizler":
 
                 riskler = secilen["riskler"]
 
-                st.metric(
-                    "Genel Risk Skoru",
-                    f"{secilen['genel_skor']}/100"
-                )
+                st.caption(f"Analiz tarihi: {secilen['tarih']}")
+                risk_sonuclarini_goster(riskler, secilen["genel_skor"])
 
-                st.subheader("5×5 Risk Matrisi")
-
-                st.plotly_chart(
-                    risk_matrisi_olustur(riskler),
-                    use_container_width=True
-                )
-
-                st.subheader("Risk Listesi")
-
-                df = pd.DataFrame(riskler)
-
-                st.dataframe(
-                    df[[
-                        "risk_adi",
-                        "kategori",
-                        "olasilik",
-                        "etki",
-                        "risk_puani",
-                        "risk_seviyesi"
-                    ]].rename(columns={
-                        "risk_adi": "Risk Adı",
-                        "kategori": "Kategori",
-                        "olasilik": "Olasılık",
-                        "etki": "Etki",
-                        "risk_puani": "Risk Puanı",
-                        "risk_seviyesi": "Risk Seviyesi"
-                    }),
-                    hide_index=True,
-                    use_container_width=True
-                )
-
-                st.subheader("Risk Detayları")
-
-                for risk in riskler:
-
-                    with st.expander(
-                        f"{risk['risk_adi']} "
-                        f"— {risk['risk_puani']}/25"
-                    ):
-
-                        st.write(
-                            "**Açıklama:**",
-                            risk["aciklama"]
-                        )
-
-                        st.write(
-                            "**Gerekçe:**",
-                            risk["gerekce"]
-                        )
-
-                        st.success(
-                            risk["cozum_onerisi"]
-                        )
-
+                try:
+                    pdf = pdf_raporu_olustur(secilen)
+                    st.download_button(
+                        "PDF Raporunu İndir",
+                        data=pdf,
+                        file_name=f"risk_analiz_{st.session_state['secili_analiz']}.pdf",
+                        mime="application/pdf",
+                        key=f"gecmis_pdf_{st.session_state['secili_analiz']}"
+                    )
+                except Exception as hata:
+                    st.error(f"PDF oluşturulamadı: {hata}")
+            else:
+                st.info("Seçilen analiz bulunamadı.")
 
 
 #Raporlar
